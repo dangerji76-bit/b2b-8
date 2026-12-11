@@ -1,0 +1,194 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  BUSINESS
+  PROVIDER
+  SUPPLIER
+  ADMIN
+}
+
+enum OrgType {
+  CORPORATE_BUYER
+  SERVICE_PROVIDER
+  WHOLESALE_SUPPLIER
+}
+
+enum CategoryType {
+  DEVICE
+  SERVICE
+  CONSUMABLE
+}
+
+enum EnquiryType {
+  SINGLE_SERVICE
+  BULK_SUPPLY
+  AMC_CONTRACT
+}
+
+enum EnquiryStatus {
+  OPEN
+  QUOTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum QuoteStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum PrivacyRequestType {
+  ACCESS
+  CORRECTION
+  DELETION
+  RESTRICTION
+}
+
+enum RequestStatus {
+  PENDING
+  VERIFIED
+  COMPLETED
+  REJECTED
+}
+
+model User {
+  id             String   @id @default(uuid())
+  email          String   @unique
+  fullName       String
+  passwordHash   String
+  role           UserRole @default(BUSINESS)
+  marketingOptIn Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization         Organization?
+  remoteAuthorizations RemoteAuthorization[]
+  privacyRequests      PrivacyRequest[]
+  auditLogs            AuditLog[]
+}
+
+model Organization {
+  id               String   @id @default(uuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName      String
+  gstin            String?
+  orgType          OrgType
+  contactPhone     String
+  city             String
+  state            String
+  address          String
+  description      String?
+  isVerified       Boolean  @default(false)
+  subscriptionTier String   @default("FREE")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  offerings             ServiceOffering[]
+  buyerEnquiries        Enquiry[]             @relation("BuyerEnquiries")
+  submittedQuotes       Quotation[]           @relation("VendorQuotes")
+  providerRemoteRecords RemoteAuthorization[] @relation("ProviderRemoteAuth")
+}
+
+model Category {
+  id          String       @id @default(uuid())
+  name        String       @unique
+  slug        String       @unique
+  type        CategoryType
+  description String
+  createdAt   DateTime     @default(now())
+
+  offerings ServiceOffering[]
+  enquiries Enquiry[]
+}
+
+model ServiceOffering {
+  id           String       @id @default(uuid())
+  orgId        String
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  categoryId   String
+  category     Category     @relation(fields: [categoryId], references: [id])
+  title        String
+  description  String
+  slaHours     Int          @default(24)
+  coverageArea String
+  isFeatured   Boolean      @default(false)
+  createdAt    DateTime     @default(now())
+}
+
+model Enquiry {
+  id           String        @id @default(uuid())
+  buyerOrgId   String
+  buyerOrg     Organization  @relation("BuyerEnquiries", fields: [buyerOrgId], references: [id], onDelete: Cascade)
+  categoryId   String
+  category     Category      @relation(fields: [categoryId], references: [id])
+  enquiryType  EnquiryType
+  title        String
+  deviceCount  Int           @default(1)
+  description  String
+  locationCity String
+  status       EnquiryStatus @default(OPEN)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  quotations           Quotation[]
+  remoteAuthorizations RemoteAuthorization[]
+}
+
+model Quotation {
+  id             String       @id @default(uuid())
+  enquiryId      String
+  enquiry        Enquiry      @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  vendorOrgId    String
+  vendorOrg      Organization @relation("VendorQuotes", fields: [vendorOrgId], references: [id], onDelete: Cascade)
+  amountInr      Float
+  turnaroundDays Int
+  scopeNotes     String
+  status         QuoteStatus  @default(PENDING)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+model RemoteAuthorization {
+  id              String       @id @default(uuid())
+  enquiryId       String
+  enquiry         Enquiry      @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  buyerUserId     String
+  buyerUser       User         @relation(fields: [buyerUserId], references: [id])
+  providerOrgId   String
+  providerOrg     Organization @relation("ProviderRemoteAuth", fields: [providerOrgId], references: [id])
+  explicitConsent Boolean      @default(false)
+  sessionNotes    String?
+  authorizedAt    DateTime     @default(now())
+  revokedAt       DateTime?
+}
+
+model PrivacyRequest {
+  id          String             @id @default(uuid())
+  userId      String
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestType PrivacyRequestType
+  details     String
+  status      RequestStatus      @default(PENDING)
+  createdAt   DateTime           @default(now())
+  resolvedAt  DateTime?
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  actorId     String
+  actor       User     @relation(fields: [actorId], references: [id])
+  action      String
+  targetTable String
+  targetId    String
+  createdAt   DateTime @default(now())
+}
